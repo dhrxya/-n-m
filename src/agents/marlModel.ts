@@ -1,5 +1,6 @@
 import type { AgentObservation, AgentAction, BuildingConfig, BuildingState } from '@/types';
 import type { PolicyContext } from '@/agents/policies';
+import { V5_FORMAT, V5_OBS_DIM, type BaseRulesBlock, type MarlV5ModelFile } from '@/agents/marlV5';
 
 /**
  * Trained MARL model runtime.
@@ -11,11 +12,15 @@ import type { PolicyContext } from '@/agents/policies';
  * notebook's PolicyNet). v2 is a RESIDUAL policy: the network outputs a bounded
  * correction on top of the champion rule-based action — zero correction output
  * means exactly the built-in rules' behavior.
+ *
+ * v3 (marl-energy-v3) extends v2 to 15 observations with price-aware base
+ * rules and file-driven residual bounds (see marlV5.ts).
  */
 
 export const MARL_FORMAT = 'marl-energy-v2';
 export const OBS_DIM = 12;
 export const ACT_DIM = 3;
+export const SUPPORTED_FORMATS = [MARL_FORMAT, V5_FORMAT] as const;
 
 /** Residual bounds — MUST match RESIDUAL_BATT / RESIDUAL_PREF in the notebook. */
 export const RESIDUAL_BATT = 0.25;
@@ -57,6 +62,9 @@ export interface MarlModelFile {
   createdAt: string;
   obsDim: number;
   actDim: number;
+  residualBatt?: number;
+  residualPref?: number;
+  baseRules?: BaseRulesBlock;
   policies: Record<string, MarlPolicyWeights>;
   eval?: Record<string, MarlEvalMetrics>;
   trainedSteps?: number;
@@ -66,18 +74,38 @@ export interface LoadedMarlModel {
   file: MarlModelFile;
   policies: Map<string, MarlPolicyWeights>;
   coveredTypes: string[];
+  /** v3 (15 obs, price-aware base rules) when true; v2 (12 obs) otherwise. */
+  isV3: boolean;
+  residualBatt: number;
+  residualPref: number;
+  baseRules: BaseRulesBlock;
 }
 
 export function parseMarlModel(json: unknown): LoadedMarlModel {
   const file = json as MarlModelFile;
-  if (!file || file.format !== MARL_FORMAT) throw new Error('Unrecognized model file format');
+  if (!file || (file.format !== MARL_FORMAT && file.format !== V5_FORMAT)) {
+    throw new Error('Unrecognized model file format');
+  }
   if (!file.policies || Object.keys(file.policies).length === 0) throw new Error('Model file has no policies');
   const policies = new Map<string, MarlPolicyWeights>();
   for (const [type, w] of Object.entries(file.policies)) {
     if (!w?.w1?.length || !w.w2?.length || !w.w3?.length) throw new Error(`Policy for "${type}" is incomplete`);
     policies.set(type, w);
   }
-  return { file, policies, coveredTypes: Array.from(policies.keys()) };
+  const isV3 = file.format === V5_FORMAT;
+  if (isV3 && file.obsDim !== V5_OBS_DIM) {
+    throw new Error(`v3 model has obsDim ${file.obsDim}, expected ${V5_OBS_DIM}`);
+  }
+  const v5 = file as MarlV5ModelFile;
+  return {
+    file,
+    policies,
+    coveredTypes: Array.from(policies.keys()),
+    isV3,
+    residualBatt: isV3 ? (v5.residualBatt ?? 1.0) : RESIDUAL_BATT,
+    residualPref: isV3 ? (v5.residualPref ?? 3.0) : RESIDUAL_PREF,
+    baseRules: v5.baseRules ?? { type: 'legacy' },
+  };
 }
 
 /** MLP forward pass (tanh hidden layers, raw linear output) — mirrors PolicyNet. */
@@ -167,13 +195,29 @@ export function mapModelAction(
   raw: number[],
   obs: AgentObservation,
   context: PolicyContext,
-  building: BuildingState
+  _building: BuildingState
 ): AgentAction {
   const sigmoid = (v: number) => 1 / (1 + Math.exp(-v));
   const champ = championRawAction(obs);
   const a0 = champ[0] + RESIDUAL_BATT * Math.tanh(raw[0] ?? 0);
   const a1 = champ[1] + RESIDUAL_PREF * Math.tanh(raw[1] ?? 0);
   const a2 = champ[2] + RESIDUAL_PREF * Math.tanh(raw[2] ?? 0);
+  return finalActionFromRaw(a0, a1, a2, obs, context);
+}
+
+/**
+ * Map a FINAL raw action (base + residual already composed) to a concrete agent
+ * action: a0 -> battery kW via tanh, a1/a2 -> preferences via sigmoid. Shared by
+ * the v2 and v3 model pathways.
+ */
+export function finalActionFromRaw(
+  a0: number,
+  a1: number,
+  a2: number,
+  obs: AgentObservation,
+  context: PolicyContext
+): AgentAction {
+  const sigmoid = (v: number) => 1 / (1 + Math.exp(-v));
   const batteryRate = Math.tanh(a0) * MAX_BATT_POWER;
   const exportPref = sigmoid(a1);
   const sharePref = sigmoid(a2);

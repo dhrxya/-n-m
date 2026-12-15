@@ -25,7 +25,7 @@ export interface SimulationHook {
   marlModel: LoadedMarlModel | null;
   modelVersions: MarlModelRow[];
   refreshMarlModel: () => Promise<void>;
-  uploadMarlModel: (label: string, weights: unknown, buildingTypes: string[], evalSummary: Record<string, unknown>, trainedSteps: number | null) => Promise<boolean>;
+  uploadMarlModel: (label: string, weights: unknown, buildingTypes: string[], evalSummary: Record<string, unknown>, trainedSteps: number | null, baseRules: string | null) => Promise<boolean>;
   activateMarlModel: (id: string) => Promise<boolean>;
   start: () => void;
   pause: () => void;
@@ -194,9 +194,10 @@ export function useSimulation(): SimulationHook {
     weights: unknown,
     buildingTypes: string[],
     evalSummary: Record<string, unknown>,
-    trainedSteps: number | null
+    trainedSteps: number | null,
+    baseRules: string | null
   ): Promise<boolean> => {
-    const published = await publishMarlModel(label, weights, buildingTypes, evalSummary, trainedSteps);
+    const published = await publishMarlModel(label, weights, buildingTypes, evalSummary, trainedSteps, baseRules);
     if (!published) return false;
     await refreshMarlModel();
     return true;

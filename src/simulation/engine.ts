@@ -20,7 +20,8 @@ import {
   MAX_BATTERY_POWER,
 } from './config';
 import { baselinePolicy, marlPolicy, buildObservation, type PolicyContext } from '@/agents/policies';
-import { type LoadedMarlModel, buildObservationVector, mapModelAction, modelRawAction } from '@/agents/marlModel';
+import { type LoadedMarlModel, buildObservationVector, mapModelAction, modelRawAction, finalActionFromRaw } from '@/agents/marlModel';
+import { selectActions, type ClusterState } from '@/agents/marlV5';
 import { solveMPC, type MPCPlan, type MPCSolver } from '@/agents/mpc';
 
 export class SimulationEngine {
@@ -67,6 +68,7 @@ export class SimulationEngine {
   mpcPlan: MPCPlan | null = null;
   mpcSolver: MPCSolver | null = null;
   marlModel: LoadedMarlModel | null = null;
+  private v3Cache: { step: number; raw: number[][] } | null = null;
 
   constructor(config: SimulationConfig) {
     this.config = { ...config };
@@ -392,12 +394,50 @@ export class SimulationEngine {
     const bConfig = this.config.buildings.find((c) => c.id === b.id);
     const type = bConfig?.type;
     if (!type || !this.marlModel.policies.has(type)) return marlPolicy(obs, context);
+    if (this.marlModel.isV3) return this.v3PolicyAction(b, obs, context);
     const avgCapacity =
       this.config.buildings.reduce((s, c) => s + c.solarCapacity, 0) / this.config.buildings.length;
     const vec = buildObservationVector(obs, bConfig!.solarCapacity, avgCapacity);
     const raw = modelRawAction(this.marlModel, type, vec);
     if (!raw) return marlPolicy(obs, context);
     return mapModelAction(raw, obs, context, b);
+  }
+
+  /** v3 pathway: price-aware base rules + learned residual over the whole cluster (marlV5.ts).
+   *  selectActions runs for the whole cluster at once; per step it is cached so each
+   *  building's call reuses the same pass. */
+  private v3PolicyAction(b: BuildingState, obs: ReturnType<typeof buildObservation>, context: PolicyContext) {
+    if (!this.v3Cache || this.v3Cache.step !== this.currentStep) {
+      const cs = this.clusterState();
+      const types = this.buildings.map((x) => {
+        const c = this.config.buildings.find((cfg) => cfg.id === x.id);
+        return c?.type ?? '';
+      });
+      this.v3Cache = { step: this.currentStep, raw: selectActions(this.marlModel!, cs, types) };
+    }
+    const idx = this.buildings.indexOf(b);
+    const raw = this.v3Cache.raw[idx] ?? [0, 0, 0];
+    return finalActionFromRaw(raw[0], raw[1], raw[2], obs, context);
+  }
+
+  /** Cluster snapshot for the v5 runtime. SOC is kWh; solar/demand are the live per-step values. */
+  private clusterState(): ClusterState {
+    const hour = this.currentHour;
+    return {
+      hour,
+      cloud: this.effectiveCloudCover(),
+      gridPrice: getGridPrice(hour, this.config),
+      buildings: this.buildings.map((b) => {
+        const c = this.config.buildings.find((cfg) => cfg.id === b.id);
+        return {
+          solar: b.solarOutput,
+          demand: b.demand,
+          soc: b.battery.soc,
+          capSolar: Math.max(1, c?.solarCapacity ?? 1),
+          capBatt: Math.max(1, b.battery.capacity),
+        };
+      }),
+    };
   }
 
   private resolveEnergySharing(

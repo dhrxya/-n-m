@@ -21,7 +21,7 @@ export function MARLTraining({
   engine: SimulationEngine;
   marlModel: LoadedMarlModel | null;
   modelVersions: MarlModelRow[];
-  uploadMarlModel: (label: string, weights: unknown, buildingTypes: string[], evalSummary: Record<string, unknown>, trainedSteps: number | null) => Promise<boolean>;
+  uploadMarlModel: (label: string, weights: unknown, buildingTypes: string[], evalSummary: Record<string, unknown>, trainedSteps: number | null, baseRules: string | null) => Promise<boolean>;
   activateMarlModel: (id: string) => Promise<boolean>;
 }) {
   const [horizonHours, setHorizonHours] = useState(12);
@@ -361,6 +361,103 @@ function formatEvalValue(value: unknown): string {
   return typeof value === 'number' ? value.toFixed(1) : '—';
 }
 
+interface ClusterEvalRow {
+  reward: number;
+  baselineReward: number;
+  cost: number;
+  baselineCost: number;
+  energyShared: number;
+}
+
+/**
+ * The notebook's eval block holds cluster-level numbers copied into every
+ * building type. Extract one representative row and report whether the
+ * solar-utilization / renewable-share fields are real (v2 files) or
+ * 0.0 placeholders (v3 files).
+ */
+function extractClusterEval(evalBlock: Record<string, unknown>): (ClusterEvalRow & { hasUtilMetrics: boolean }) | null {
+  const entries = Object.values(evalBlock);
+  if (entries.length === 0) return null;
+  const first = entries[0] as Partial<ClusterEvalRow> & {
+    solarUtilization?: number;
+    renewableShare?: number;
+  };
+  if (
+    typeof first.reward !== 'number' ||
+    typeof first.baselineReward !== 'number' ||
+    typeof first.cost !== 'number' ||
+    typeof first.baselineCost !== 'number'
+  ) {
+    return null;
+  }
+  const hasUtilMetrics =
+    (typeof first.solarUtilization === 'number' && first.solarUtilization !== 0) ||
+    (typeof first.renewableShare === 'number' && first.renewableShare !== 0);
+  return {
+    reward: first.reward,
+    baselineReward: first.baselineReward,
+    cost: first.cost,
+    baselineCost: first.baselineCost,
+    energyShared: typeof first.energyShared === 'number' ? first.energyShared : 0,
+    hasUtilMetrics,
+  };
+}
+
+function pctChange(now: number, before: number): string {
+  if (before === 0) return '—';
+  const pct = (now / before - 1) * 100;
+  return `${pct >= 0 ? '+' : ''}${pct.toFixed(1)}%`;
+}
+
+function ClusterEvalSummary({ evalBlock }: { evalBlock: Record<string, unknown> }) {
+  const row = extractClusterEval(evalBlock);
+  if (!row) return null;
+  return (
+    <div className="mb-3 rounded-lg border border-white/[0.07] bg-white/[0.03] p-3">
+      <div className="text-[10px] uppercase tracking-wide text-white/40 mb-2">
+        Eval — default cluster over 2 days
+      </div>
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-2 text-xs">
+        <div>
+          <div className="text-white/45">Trained reward</div>
+          <div className="text-emerald-200 font-medium">{formatEvalValue(row.reward)}</div>
+        </div>
+        <div>
+          <div className="text-white/45">Baseline reward</div>
+          <div className="text-white/70 font-medium">{formatEvalValue(row.baselineReward)}</div>
+        </div>
+        <div>
+          <div className="text-white/45">Reward change</div>
+          <div className="text-emerald-300 font-medium">{pctChange(row.reward, row.baselineReward)}</div>
+        </div>
+        <div>
+          <div className="text-white/45">Grid cost</div>
+          <div className="text-amber-200 font-medium">${formatEvalValue(row.cost)}</div>
+        </div>
+        <div>
+          <div className="text-white/45">Baseline cost</div>
+          <div className="text-white/70 font-medium">${formatEvalValue(row.baselineCost)}</div>
+        </div>
+        <div>
+          <div className="text-white/45">Cost change</div>
+          <div className={`font-medium ${row.cost <= row.baselineCost ? 'text-emerald-300' : 'text-red-300'}`}>
+            {pctChange(row.cost, row.baselineCost)}
+          </div>
+        </div>
+        <div>
+          <div className="text-white/45">Energy shared</div>
+          <div className="text-sky-200 font-medium">{formatEvalValue(row.energyShared)} kWh</div>
+        </div>
+      </div>
+      {!row.hasUtilMetrics && (
+        <div className="mt-2 text-[10px] text-white/35">
+          Solar utilization and renewable share are not reported by this model file.
+        </div>
+      )}
+    </div>
+  );
+}
+
 function TrainedModelManager({
   marlModel,
   modelVersions,
@@ -369,7 +466,7 @@ function TrainedModelManager({
 }: {
   marlModel: LoadedMarlModel | null;
   modelVersions: MarlModelRow[];
-  uploadMarlModel: (label: string, weights: unknown, buildingTypes: string[], evalSummary: Record<string, unknown>, trainedSteps: number | null) => Promise<boolean>;
+  uploadMarlModel: (label: string, weights: unknown, buildingTypes: string[], evalSummary: Record<string, unknown>, trainedSteps: number | null, baseRules: string | null) => Promise<boolean>;
   activateMarlModel: (id: string) => Promise<boolean>;
 }) {
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -393,12 +490,14 @@ function TrainedModelManager({
     if (!pending) return;
     setBusy(true);
     const types = Object.keys(pending.file.policies);
+    const baseRulesType = (pending.file as { baseRules?: { type?: string } }).baseRules?.type ?? null;
     const ok = await uploadMarlModel(
       pending.label,
       pending.file,
       types,
       (pending.file.eval ?? {}) as Record<string, unknown>,
-      pending.file.trainedSteps ?? null
+      pending.file.trainedSteps ?? null,
+      baseRulesType
     );
     setBusy(false);
     if (ok) {
@@ -470,41 +569,11 @@ function TrainedModelManager({
           <div className="text-sm text-white/85 font-medium mb-1">Review before publishing</div>
           <div className="text-xs text-white/55 mb-3">
             {pending.label} · covers {Object.keys(pending.file.policies).length} building type
-            {Object.keys(pending.file.policies).length === 1 ? '' : 's'}:{' '}
-            {Object.keys(pending.file.policies).join(', ')}
+            {Object.keys(pending.file.policies).length === 1 ? '' : 's'} ({Object.keys(pending.file.policies).join(', ')})
             {pending.file.trainedSteps ? ` · ${pending.file.trainedSteps.toLocaleString()} training steps` : ''}
           </div>
           {pending.file.eval && Object.keys(pending.file.eval).length > 0 && (
-            <div className="mb-3 overflow-x-auto">
-              <table className="text-xs w-full">
-                <thead>
-                  <tr className="text-white/45 text-left">
-                    <th className="py-1 pr-4 font-medium">Building type</th>
-                    <th className="py-1 pr-4 font-medium">Trained reward</th>
-                    <th className="py-1 pr-4 font-medium">Baseline reward</th>
-                    <th className="py-1 font-medium">Change</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {Object.entries(pending.file.eval).map(([type, m]) => {
-                    const record = m as { reward?: number; baselineReward?: number };
-                    const r = record.reward;
-                    const b = record.baselineReward;
-                    const change = typeof r === 'number' && typeof b === 'number' && b !== 0 ? (r / b - 1) * 100 : null;
-                    return (
-                      <tr key={type} className="border-t border-white/[0.06]">
-                        <td className="py-1.5 pr-4 text-white/75">{type}</td>
-                        <td className="py-1.5 pr-4 text-emerald-200">{formatEvalValue(r)}</td>
-                        <td className="py-1.5 pr-4 text-white/55">{formatEvalValue(b)}</td>
-                        <td className={`py-1.5 ${change != null && change >= 0 ? 'text-emerald-300' : 'text-red-300'}`}>
-                          {change != null ? `${change >= 0 ? '+' : ''}${change.toFixed(1)}%` : '—'}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+            <ClusterEvalSummary evalBlock={pending.file.eval as Record<string, unknown>} />
           )}
           <div className="flex items-center gap-2">
             <button
@@ -548,7 +617,9 @@ function TrainedModelManager({
                     )}
                   </div>
                   <div className="text-[10px] text-white/40">
-                    {v.building_types?.length ?? 0} types · {new Date(v.created_at).toLocaleString()}
+                    {v.building_types?.length ?? 0} types
+                    {v.base_rules ? ` · ${v.base_rules === 'price-aware' ? 'price-aware rules' : 'legacy rules'}` : ''}
+                    {' · '}{new Date(v.created_at).toLocaleString()}
                   </div>
                 </div>
                 {!v.active && (

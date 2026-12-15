@@ -203,6 +203,7 @@ export interface MarlModelRow {
   building_types: string[];
   eval_summary: Record<string, unknown>;
   trained_steps: number | null;
+  base_rules: string | null;
   active: boolean;
   created_at: string;
 }
@@ -212,7 +213,7 @@ export async function listMarlModels(limit = 25): Promise<MarlModelRow[]> {
   try {
     const { data, error } = await supabase
       .from('marl_models')
-      .select('id, version, label, building_types, eval_summary, trained_steps, active, created_at')
+      .select('id, version, label, building_types, eval_summary, trained_steps, base_rules, active, created_at')
       .order('version', { ascending: false })
       .limit(limit);
     if (error) {
@@ -231,7 +232,7 @@ export async function getActiveMarlModel(): Promise<MarlModelRow | null> {
   try {
     const { data, error } = await supabase
       .from('marl_models')
-      .select('id, version, label, weights, building_types, eval_summary, trained_steps, active, created_at')
+      .select('id, version, label, weights, building_types, eval_summary, trained_steps, base_rules, active, created_at')
       .eq('active', true)
       .order('version', { ascending: false })
       .limit(1)
@@ -253,7 +254,8 @@ export async function publishMarlModel(
   weights: unknown,
   buildingTypes: string[],
   evalSummary: Record<string, unknown>,
-  trainedSteps: number | null
+  trainedSteps: number | null,
+  baseRules: string | null
 ): Promise<MarlModelRow | null> {
   if (!isBrowser()) return null;
   try {
@@ -277,6 +279,7 @@ export async function publishMarlModel(
         building_types: buildingTypes,
         eval_summary: evalSummary,
         trained_steps: trainedSteps,
+        base_rules: baseRules,
         active: true,
       })
       .select()
