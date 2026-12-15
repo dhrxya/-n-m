@@ -2,29 +2,35 @@
 
 ## Product intent & audience
 
-- Energy simulation web app for comparing control strategies on microgrid/building energy: **Baseline** vs **MARL** (multi-agent RL) vs **MPC** (model predictive control).
-- Users can save simulation runs (settings, results, hourly chart data), save strategy comparisons, and manage a registry of trained MARL model versions (with one marked active).
-- No authentication: data is shared by design; migrations document this intentionally. Keep references to secure storage/config; never store credentials in memory.
+- Energy simulation web app for comparing control strategies on a microgrid/building cluster: **Baseline** (rule-based champion) vs **MARL** (multi-agent RL) vs **MPC**.
+- Users save simulation runs (settings, results, hourly chart data), save strategy comparisons, and manage a registry of trained MARL model versions (one active).
+- No authentication: data shared by design (RLS with open policies). Keep references to secure storage/config; never store credentials in memory.
 
 ## Brand personality & voice
 
-- Technical, analytical tooling; tone in-app and in assistant summaries is practical and outcome-focused.
+- Technical, analytical tooling; tone practical and outcome-focused.
 
 ## Visual design & UX direction
 
-- React SPA with charts; hourly time-series charting of simulation results is a core UI surface.
+- React SPA; hourly time-series charting of simulation results is a core surface.
 - Comparison views (Baseline/MARL/MPC side-by-side) and saved-run/library browsing implied by persistence schema.
-- Stack: React, charting library, simulation solver, Supabase client; TypeScript with strict type-checking and production build verification.
+- Training page should surface trained-model eval info: base-rules type, reward, grid-cost vs champion; hide solar-utilization/renewable-share metrics when the model file exports 0.0 placeholders (avoid misleading zeros).
 
 ## Decisions, constraints & rationale
 
-- Project was relocated from a nested `project/` folder to the workspace root so Bolt's terminal/preview can find `package.json` — do not re-nest.
-- Supabase connection configured via `.env` at workspace root (contains credentials — keep out of memory and commits).
-- Database has three tables: saved simulation runs, saved comparisons, MARL model registry. Four migrations applied; row-level security enabled with open policies per the shared-data design.
-- Persistence wiring not yet smoke-tested end to end (save/load round-trip in UI is a proposed next step).
+- Project relocated from nested `project/` folder to workspace root so Bolt terminal/preview finds `package.json` — do not re-nest.
+- Supabase connection via root `.env` (keep out of memory and commits).
+- DB tables: saved runs, saved comparisons, MARL model registry; four migrations applied.
+- MARL runtime: app must use **marlV5.ts** for `marl-energy-v3` models — 15 observations (12 original + hours-to-peak, cloud cover, remaining-irradiance fraction), price-aware base rules (8 params) with learned residual, pure functions of cluster state, parity-tested with the Python training env. **Old v2 models (12 obs) are not compatible** with v3 runtime.
+- Model loader should read residual bounds and base-rules block from the model file rather than hardcoding; `legacy` base rules fall back to the original champion rules.
+- v3 base actions map to engine semantics: battery kW = tanh(a0)×20 kW (charge+), exportPref/sharePref = sigmoid; off-peak grid-charging uses the engine's existing pre-charge-from-grid path; cloud/irradiance values come from the engine's weather code to match training.
+- Off-peak grid price tier: 0.08 off-peak / 0.12 normal / 0.28 peak; shared (export) limit 15 kW; 15-min timestep, 96 steps/day.
+- Persistence wiring not yet smoke-tested end to end (save/load round-trip is a proposed next step).
 
 ## Open questions & assumptions
 
-- Assumed schema in migration files matches the app's persistence layer — verified by type-check, not by runtime round-trip test.
-- Whether the app needs auth/user-scoped data later (currently deliberately shared) is undecided.
-- Model training workflow (how MARL models get registered and activated) not yet exercised.
+- Schema matches persistence layer — verified by type-check only, not runtime round-trip.
+- Future auth/user-scoped data: undecided (currently deliberately shared).
+- Model training/registration workflow not yet exercised; DB has no stored models — the exported `marl_model.json` (11 policies, price-aware base rules) must be uploaded via the training page to become active.
+- Whether to ship a sample/test model for immediate MARL demo: unanswered.
+- Whether v2 backward compatibility is needed going forward: unanswered.
