@@ -46,6 +46,14 @@ export interface MarlV5ModelFile {
   trainedSteps?: number;
 }
 
+/** The parts of a model the v5 action selector actually reads. */
+export interface V5PolicyInput {
+  residualBatt: number;
+  residualPref: number;
+  baseRules: BaseRulesBlock;
+  policies: Record<string, MarlPolicyWeights>;
+}
+
 export type Tier = 'off-peak' | 'normal' | 'peak';
 export function priceTier(hour: number): Tier {
   if (hour >= 0 && hour < 6) return 'off-peak';
@@ -124,7 +132,7 @@ export function buildObs(cs: ClusterState): number[][] {
 }
 
 /** Raw base action [a0 (battery, pre-tanh), a1 (export logit), a2 (share logit)] for every building. */
-export function baseActions(model: MarlV5ModelFile, cs: ClusterState): number[][] {
+export function baseActions(model: V5PolicyInput, cs: ClusterState): number[][] {
   const rules = model.baseRules;
   const h = cs.hour;
   const tier = priceTier(h);
@@ -177,13 +185,10 @@ export function policyMean(p: MarlPolicyWeights, obs: number[]): number[] {
  *   battery kW = tanh(a[0]) * 20 (positive = charge), exportPref = sigmoid(a[1]), sharePref = sigmoid(a[2]).
  */
 export function selectActions(
-  model: MarlV5ModelFile,
+  model: V5PolicyInput,
   cs: ClusterState,
   buildingTypes: string[]
 ): number[][] {
-  if (model.obsDim !== V5_OBS_DIM) {
-    throw new Error(`model obsDim ${model.obsDim} != ${V5_OBS_DIM}; retrain with marl_colab_v5.py`);
-  }
   const obs = buildObs(cs);
   const base = baseActions(model, cs);
   return obs.map((o, i) => {

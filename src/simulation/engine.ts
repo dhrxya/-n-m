@@ -413,7 +413,15 @@ export class SimulationEngine {
         const c = this.config.buildings.find((cfg) => cfg.id === x.id);
         return c?.type ?? '';
       });
-      this.v3Cache = { step: this.currentStep, raw: selectActions(this.marlModel!, cs, types) };
+      const m = this.marlModel!;
+      this.v3Cache = {
+        step: this.currentStep,
+        raw: selectActions(
+          { residualBatt: m.residualBatt, residualPref: m.residualPref, baseRules: m.baseRules, policies: m.file.policies },
+          cs,
+          types
+        ),
+      };
     }
     const idx = this.buildings.indexOf(b);
     const raw = this.v3Cache.raw[idx] ?? [0, 0, 0];
