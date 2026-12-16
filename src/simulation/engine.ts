@@ -657,6 +657,7 @@ export class SimulationEngine {
     };
     const comparisonEngine = new SimulationEngine(comparisonConfig);
     comparisonEngine.attachMPCSolver(this.mpcSolver);
+    comparisonEngine.attachMarlModel(this.marlModel);
     comparisonEngine.reset(this.seed);
     const steps: SimulationStep[] = [];
     const totalSteps = Math.floor(24 * 60 / comparisonConfig.timeStepMinutes);

@@ -51,7 +51,7 @@ export function BaselineVsMARL({ engine }: { engine: SimulationEngine }) {
         <h2 className="text-xl text-white/80 mb-2">Baseline vs MARL Comparison</h2>
         <p className="text-sm text-white/45 max-w-md mb-6">
           Run a full 24-hour simulation under all three policies to compare independent baseline,
-          cooperative MARL heuristic, and Model Predictive Control with 12-hour lookahead.
+          the trained multi-agent RL model, and Model Predictive Control with 12-hour lookahead.
         </p>
         <button
           onClick={runComparison}
@@ -292,7 +292,7 @@ export function BaselineVsMARL({ engine }: { engine: SimulationEngine }) {
               <span className="text-violet-400 font-medium">
                 {((m1.totalCost - m3.totalCost) / Math.max(0.01, m1.totalCost) * 100).toFixed(1)}% lower energy cost
               </span>
-              {' '}compared to baseline. Against the MARL heuristic, MPC achieved{' '}
+              {' '}compared to baseline. Against the trained MARL model, MPC achieved{' '}
               <span className="text-violet-300 font-medium">
                 {((m2.totalCost - m3.totalCost) / Math.max(0.01, m2.totalCost) * 100).toFixed(1)}% additional cost savings
               </span>

@@ -646,8 +646,8 @@ Total Reward:           ${metrics.totalReward.toFixed(2)}
 Unmet Demand:           ${metrics.unmetDemand.toFixed(2)} kWh
 
 NOTE: All metrics are calculated from the simulation engine.
-No real-world claims are made. The MARL policy is a cooperative
-heuristic simulator, not a trained neural network.
+No real-world claims are made. The MARL policy uses a trained
+model when one is active, otherwise the cooperative heuristic.
 
 REWARD WEIGHTS
 --------------
