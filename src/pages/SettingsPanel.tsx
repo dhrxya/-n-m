@@ -1,13 +1,15 @@
-import { Settings as SettingsIcon, RotateCcw, Download, FileText, FileJson, Battery, Sun, DollarSign, Zap, Award, History, Trash2, Upload, Plus, Building, ChevronDown, ChevronUp, Calendar, Activity, MapPin, Search, Loader2 } from 'lucide-react';
-import { useState, useEffect, useMemo, Fragment } from 'react';
-import type { SimulationConfig, BuildingConfig, BuildingType } from '@/types';
+import { Settings as SettingsIcon, RotateCcw, Download, FileText, FileJson, Battery, Sun, DollarSign, Zap, Award, History, Trash2, Upload, Calendar, Activity } from 'lucide-react';
+import { useState, useEffect, useMemo } from 'react';
+import type { SimulationConfig, BuildingConfig } from '@/types';
 import type { SimulationEngine } from '@/simulation/engine';
-import { BUILDING_DEFAULTS, BUILDING_TYPES, DEFAULT_CONFIG, generateDefaultSchedule } from '@/simulation/config';
+import { DEFAULT_CONFIG, generateDefaultSchedule } from '@/simulation/config';
 import { showToast } from '@/components/Toast';
 import { deleteRun, listComparisons, type SavedRun, type SavedComparison } from '@/lib/persistence';
 import { buildHistoryCSV, buildRunJSON, downloadFile } from '@/lib/export';
-import { geocodeCity, type WeatherLocation } from '@/simulation/realWeather';
-import { DemandCurveEditor } from '@/components/DemandCurveEditor';
+import type { WeatherLocation } from '@/simulation/realWeather';
+import { BuildingConfigEditor } from '@/components/BuildingConfigEditor';
+import { WeatherLocationPicker } from '@/components/WeatherLocationPicker';
+import { SliderField } from '@/components/SliderField';
 import {
   ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip, CartesianGrid, Legend,
 } from 'recharts';
@@ -36,10 +38,6 @@ export function SettingsPanel({
   const [local, setLocal] = useState<SimulationConfig>({ ...config });
   const [comparisons, setComparisons] = useState<SavedComparison[]>([]);
   const [showSaved, setShowSaved] = useState(false);
-  const [expandedBuilding, setExpandedBuilding] = useState<string | null>(null);
-  const [locationQuery, setLocationQuery] = useState('');
-  const [locationResults, setLocationResults] = useState<WeatherLocation[]>([]);
-  const [locationSearching, setLocationSearching] = useState(false);
 
   useEffect(() => {
     if (showSaved) listComparisons(20).then(setComparisons);
@@ -55,29 +53,6 @@ export function SettingsPanel({
     }
     setLocal(updated);
     onUpdateConfig(updated);
-  };
-
-  const handleSearchLocation = async () => {
-    const q = locationQuery.trim();
-    if (!q) return;
-    setLocationSearching(true);
-    setLocationResults([]);
-    try {
-      const results = await geocodeCity(q);
-      setLocationResults(results);
-      if (results.length === 0) showToast(`No matches for "${q}"`, 'warning');
-    } catch {
-      showToast('Location search failed. Check your connection.', 'error');
-    } finally {
-      setLocationSearching(false);
-    }
-  };
-
-  const handlePickLocation = (loc: WeatherLocation) => {
-    onWeatherLocationChange(loc);
-    setLocationResults([]);
-    setLocationQuery('');
-    showToast(`Weather location set to ${loc.name}`, 'success');
   };
 
   const resetDefaults = () => {
@@ -141,68 +116,6 @@ export function SettingsPanel({
     const updated = { ...local, buildings, numBuildings: buildings.length };
     setLocal(updated);
     onUpdateConfig(updated);
-  };
-
-  const updateBuilding = (id: string, patch: Partial<BuildingConfig>) => {
-    updateBuildings(local.buildings.map((building) => (
-      building.id === id ? { ...building, ...patch } : building
-    )));
-  };
-
-  const addBuilding = (type: BuildingType) => {
-    const defaults = BUILDING_DEFAULTS;
-    if (local.buildings.length >= 20) {
-      showToast('Maximum of 20 buildings reached', 'warning');
-      return;
-    }
-    const nextIndex = local.buildings.length;
-    const next = defaults[type];
-    updateBuildings([
-      ...local.buildings,
-      {
-        id: `BLD-${String(nextIndex + 1).padStart(2, '0')}`,
-        name: next.name,
-        type,
-        solarCapacity: next.solarCapacity,
-        batteryCapacity: next.batteryCapacity,
-        agentLabel: `Agent ${String.fromCharCode(65 + nextIndex)}`,
-      },
-    ]);
-    showToast(`${next.name} added`, 'success');
-  };
-
-  const removeBuilding = (id: string) => {
-    if (local.buildings.length <= 1) {
-      showToast('At least one building is required', 'warning');
-      return;
-    }
-    const remaining = local.buildings.filter((building) => building.id !== id).map((building, index) => ({
-      ...building,
-      id: `BLD-${String(index + 1).padStart(2, '0')}`,
-      agentLabel: `Agent ${String.fromCharCode(65 + index)}`,
-    }));
-    updateBuildings(remaining);
-  };
-
-  const setBuildingCount = (count: number) => {
-    const current = local.buildings.length;
-    if (count === current) return;
-    if (engine.history.length > 0) {
-      showToast('Building count changed. Reset the simulation to apply the new campus layout.', 'warning');
-    }
-    if (count < current) {
-      updateBuildings(local.buildings.slice(0, count));
-      return;
-    }
-    const types = BUILDING_TYPES;
-    const added = [...local.buildings];
-    while (added.length < count) {
-      const index = added.length;
-      const type = types[index % types.length];
-      const { name, solarCapacity, batteryCapacity } = BUILDING_DEFAULTS[type];
-      added.push({ id: `BLD-${String(index + 1).padStart(2, '0')}`, name, type, solarCapacity, batteryCapacity, agentLabel: `Agent ${String.fromCharCode(65 + index)}` });
-    }
-    updateBuildings(added);
   };
 
   // Cluster demand comparison chart data
@@ -328,62 +241,11 @@ export function SettingsPanel({
       </div>
 
       {/* Weather Location */}
-      <div className="glass-card p-5">
-        <div className="flex items-center gap-2 mb-4">
-          <MapPin className="w-4 h-4 text-emerald-400" />
-          <h3 className="text-sm font-medium text-white/90">Real Weather Location</h3>
-          <span className={`text-xs px-2 py-0.5 rounded-full border ${
-            weatherIsReal
-              ? 'bg-emerald-500/10 border-emerald-400/25 text-emerald-300'
-              : 'bg-amber-500/10 border-amber-400/25 text-amber-300'
-          }`}>
-            {weatherIsReal ? 'Real data · Open-Meteo' : 'Simulated fallback'}
-          </span>
-        </div>
-        <div className="flex items-center justify-between gap-4">
-          <div className="text-sm text-white/80">
-            {weatherLocation.name}
-            {weatherLocation.admin1 ? `, ${weatherLocation.admin1}` : ''}
-            {weatherLocation.country ? <span className="text-white/45"> · {weatherLocation.country}</span> : null}
-          </div>
-          <div className="flex items-center gap-2">
-            <input
-              value={locationQuery}
-              onChange={(e) => setLocationQuery(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter') handleSearchLocation(); }}
-              placeholder="Search a city…"
-              className="w-44 bg-white/[0.05] border border-white/[0.1] rounded-lg px-3 py-1.5 text-sm text-white/85 placeholder:text-white/35 focus:outline-none focus:border-violet-400/60"
-            />
-            <button
-              onClick={handleSearchLocation}
-              disabled={locationSearching || !locationQuery.trim()}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-violet-500/15 border border-violet-400/30 text-violet-200 text-sm hover:bg-violet-500/25 transition-all disabled:opacity-40"
-            >
-              {locationSearching ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
-              Find
-            </button>
-          </div>
-        </div>
-        {locationResults.length > 0 && (
-          <div className="mt-3 space-y-1.5">
-            {locationResults.map((loc, i) => (
-              <button
-                key={`${loc.latitude}-${loc.longitude}-${i}`}
-                onClick={() => handlePickLocation(loc)}
-                className="w-full text-left flex items-center gap-2 rounded-lg bg-white/[0.04] border border-white/[0.08] px-3 py-2 text-sm text-white/80 hover:bg-white/[0.07] hover:border-violet-400/30 transition-all"
-              >
-                <MapPin className="w-3.5 h-3.5 text-white/45 shrink-0" />
-                <span>{loc.name}{loc.admin1 ? `, ${loc.admin1}` : ''}</span>
-                {loc.country ? <span className="text-white/45"> · {loc.country}</span> : null}
-              </button>
-            ))}
-          </div>
-        )}
-        <p className="text-xs text-white/45 mt-3">
-          Weather for this location (real cloud cover and temperature from Open-Meteo) drives solar generation,
-          the weather page and MPC forecasts. Falls back to simulated weather when offline.
-        </p>
-      </div>
+      <WeatherLocationPicker
+        location={weatherLocation}
+        onChange={onWeatherLocationChange}
+        isReal={weatherIsReal}
+      />
 
       {/* Battery Settings */}
       <div className="glass-card p-5">
@@ -476,138 +338,10 @@ export function SettingsPanel({
 
       {/* Building Configuration */}
       <div className="glass-card p-5">
-        <div className="flex items-center justify-between mb-4">
-          <div className="flex items-center gap-2">
-            <SettingsIcon className="w-4 h-4 text-violet-300" />
-            <h3 className="text-sm font-medium text-white/90">Building Configuration</h3>
-            <span className="text-xs text-white/45">({local.buildings.length} buildings)</span>
-          </div>
-          <AddBuildingMenu onAdd={addBuilding} />
-        </div>
-        <div className="mb-5 rounded-lg border border-violet-500/20 bg-violet-500/5 p-3">
-          <div className="flex items-center justify-between mb-2">
-            <label className="text-xs text-white/80">Number of Buildings</label>
-            <span className="text-sm font-semibold text-violet-200">{local.buildings.length}</span>
-          </div>
-          <input type="range" min="1" max="20" step="1" value={local.buildings.length} onChange={(event) => setBuildingCount(Number(event.target.value))} className="w-full accent-violet-400" />
-          <p className="text-[10px] text-white/45 mt-2">Use the slider for quick changes, or edit individual buildings below. Click a building row to expand its demand schedule editor and advanced settings.</p>
-          <div className="mt-3 grid grid-cols-3 gap-2 border-t border-violet-500/10 pt-3">
-            <div><p className="text-[10px] text-white/45">Solar capacity</p><p className="text-sm font-mono text-amber-300">{local.buildings.reduce((sum, b) => sum + b.solarCapacity, 0).toFixed(0)} kW</p></div>
-            <div><p className="text-[10px] text-white/45">Battery capacity</p><p className="text-sm font-mono text-blue-300">{local.buildings.reduce((sum, b) => sum + b.batteryCapacity, 0).toFixed(0)} kWh</p></div>
-            <div><p className="text-[10px] text-white/45">Active agents</p><p className="text-sm font-mono text-violet-200">{local.buildings.length}</p></div>
-          </div>
-        </div>
-
-        {/* Building table with expandable rows */}
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead><tr className="border-b border-white/[0.1]">
-              <th className="text-left py-2 px-3 text-xs text-white/45">ID</th>
-              <th className="text-left py-2 px-3 text-xs text-white/45">Name</th>
-              <th className="text-left py-2 px-3 text-xs text-white/45">Type</th>
-              <th className="text-right py-2 px-3 text-xs text-white/45">Solar (kW)</th>
-              <th className="text-right py-2 px-3 text-xs text-white/45">Battery (kWh)</th>
-              <th className="text-left py-2 px-3 text-xs text-white/45">Agent</th>
-              <th />
-            </tr></thead>
-            <tbody>
-              {local.buildings.map((building) => (
-                <Fragment key={building.id}>
-                  <tr className="border-b border-white/[0.04] cursor-pointer hover:bg-white/[0.03]" onClick={() => setExpandedBuilding(expandedBuilding === building.id ? null : building.id)}>
-                    <td className="py-2 px-3 text-white/80 font-mono text-xs flex items-center gap-1.5">
-                      {expandedBuilding === building.id ? <ChevronUp className="w-3 h-3 text-violet-300" /> : <ChevronDown className="w-3 h-3 text-white/30" />}
-                      {building.id}
-                    </td>
-                    <td className="py-2 px-3"><input value={building.name} onChange={(e) => updateBuilding(building.id, { name: e.target.value })} className="w-28 bg-transparent text-white/80 border-b border-transparent focus:border-violet-400 focus:outline-none" /></td>
-                    <td className="py-2 px-3"><select value={building.type} onChange={(e) => updateBuilding(building.id, { type: e.target.value as BuildingType })} className="bg-white/[0.05] text-white/80 text-xs rounded px-2 py-1">{BUILDING_TYPES.map((type) => <option key={type}>{type}</option>)}</select></td>
-                    <td className="py-2 px-3 text-right"><input type="number" min="0" value={building.solarCapacity} onChange={(e) => updateBuilding(building.id, { solarCapacity: Number(e.target.value) })} className="w-16 bg-transparent text-right text-amber-300" /></td>
-                    <td className="py-2 px-3 text-right"><input type="number" min="0" value={building.batteryCapacity} onChange={(e) => updateBuilding(building.id, { batteryCapacity: Number(e.target.value) })} className="w-16 bg-transparent text-right text-blue-300" /></td>
-                    <td className="py-2 px-3 text-violet-200 text-xs">{building.agentLabel}</td>
-                    <td className="py-2 px-3"><button onClick={(e) => { e.stopPropagation(); removeBuilding(building.id); }} disabled={local.buildings.length <= 1} className="p-1 text-white/45 hover:text-red-400 disabled:opacity-30"><Trash2 className="w-3.5 h-3.5" /></button></td>
-                  </tr>
-                  {expandedBuilding === building.id && (
-                    <tr>
-                      <td colSpan={7} className="py-0 px-3">
-                        {/* Demand Curve Editor */}
-                        <DemandCurveEditor
-                          building={building}
-                          onChange={(patch) => updateBuilding(building.id, patch)}
-                        />
-                        {/* Advanced Battery & Solar Settings */}
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-3 rounded-xl border border-white/[0.1] bg-black/50 p-4">
-                          <div>
-                            <div className="flex items-center gap-2 mb-3">
-                              <Battery className="w-4 h-4 text-blue-400" />
-                              <span className="text-xs font-medium text-white/90">Battery Tuning</span>
-                            </div>
-                            <div className="space-y-3">
-                              <MiniSlider
-                                label="Max Charge Rate"
-                                value={building.battery?.maxChargeRate ?? 20}
-                                min={1} max={50} step={1}
-                                onChange={(v) => updateBuilding(building.id, { battery: { ...building.battery, maxChargeRate: v } })}
-                                format={(v) => `${v} kW`}
-                              />
-                              <MiniSlider
-                                label="Max Discharge Rate"
-                                value={building.battery?.maxDischargeRate ?? 20}
-                                min={1} max={50} step={1}
-                                onChange={(v) => updateBuilding(building.id, { battery: { ...building.battery, maxDischargeRate: v } })}
-                                format={(v) => `${v} kW`}
-                              />
-                              <MiniSlider
-                                label="Initial Charge Level"
-                                value={building.battery?.initialSocPercent ?? 20}
-                                min={0} max={100} step={5}
-                                onChange={(v) => updateBuilding(building.id, { battery: { ...building.battery, initialSocPercent: v } })}
-                                format={(v) => `${v}%`}
-                              />
-                              <MiniSlider
-                                label="Battery Efficiency Override"
-                                value={building.battery?.efficiency ?? local.batteryEfficiency}
-                                min={0.5} max={1} step={0.01}
-                                onChange={(v) => updateBuilding(building.id, { battery: { ...building.battery, efficiency: v } })}
-                                format={(v) => `${(v * 100).toFixed(0)}%`}
-                              />
-                            </div>
-                          </div>
-                          <div>
-                            <div className="flex items-center gap-2 mb-3">
-                              <Sun className="w-4 h-4 text-amber-400" />
-                              <span className="text-xs font-medium text-white/90">Solar Orientation</span>
-                            </div>
-                            <div className="space-y-3">
-                              <MiniSlider
-                                label="Panel Orientation Shift"
-                                value={building.solar?.orientationShift ?? 0}
-                                min={-3} max={3} step={0.5}
-                                onChange={(v) => updateBuilding(building.id, { solar: { orientationShift: v, degradationFactor: building.solar?.degradationFactor ?? 1 } })}
-                                format={(v) => v === 0 ? 'South (default)' : v < 0 ? `${v}h (east)` : `+${v}h (west)`}
-                              />
-                              <MiniSlider
-                                label="Panel Degradation"
-                                value={building.solar?.degradationFactor ?? 1}
-                                min={0.5} max={1} step={0.05}
-                                onChange={(v) => updateBuilding(building.id, { solar: { orientationShift: building.solar?.orientationShift ?? 0, degradationFactor: v } })}
-                                format={(v) => `${(v * 100).toFixed(0)}%`}
-                              />
-                            </div>
-                            <div className="mt-3 p-3 rounded-lg bg-amber-500/5 border border-amber-500/15">
-                              <p className="text-[10px] text-white/45 leading-relaxed">
-                                <span className="text-amber-300">Orientation shift</span> moves the solar peak earlier (east-facing) or later (west-facing).
-                                <span className="text-amber-300"> Degradation</span> simulates panel aging — older panels produce less power.
-                              </p>
-                            </div>
-                          </div>
-                        </div>
-                      </td>
-                    </tr>
-                  )}
-                </Fragment>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <BuildingConfigEditor
+          buildings={local.buildings}
+          onChange={updateBuildings}
+        />
       </div>
 
       {/* Cluster Demand Comparison Chart */}
@@ -651,35 +385,6 @@ export function SettingsPanel({
             : 'Low diversity — most buildings peak at the same time, causing high grid demand spikes.'}
         </p>
       </div>
-    </div>
-  );
-}
-
-function SliderField({ label, value, min, max, step, onChange, format }: { label: string; value: number; min: number; max: number; step: number; onChange: (v: number) => void; format: (v: number) => string }) {
-  return (
-    <div>
-      <div className="flex justify-between items-center mb-1.5"><label className="text-xs text-white/55">{label}</label><span className="text-xs text-violet-200 font-mono">{format(value)}</span></div>
-      <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(parseFloat(e.target.value))} className="w-full h-1.5 bg-white/[0.05] rounded-full appearance-none cursor-pointer accent-violet-400" />
-    </div>
-  );
-}
-
-function MiniSlider({ label, value, min, max, step, onChange, format }: { label: string; value: number; min: number; max: number; step: number; onChange: (v: number) => void; format: (v: number) => string }) {
-  return (
-    <div>
-      <div className="flex justify-between items-center mb-1"><label className="text-[11px] text-white/55">{label}</label><span className="text-[11px] text-violet-200 font-mono">{format(value)}</span></div>
-      <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(parseFloat(e.target.value))} className="w-full h-1.5 bg-white/[0.05] rounded-full appearance-none cursor-pointer accent-violet-400" />
-    </div>
-  );
-}
-
-function AddBuildingMenu({ onAdd }: { onAdd: (type: BuildingType) => void }) {
-  const [open, setOpen] = useState(false);
-  const types = BUILDING_TYPES;
-  return (
-    <div className="relative">
-      <button onClick={() => setOpen((v) => !v)} className="flex items-center gap-1.5 rounded-lg border border-violet-500/30 bg-violet-500/10 px-3 py-1.5 text-sm text-violet-200 hover:bg-violet-500/20"><Plus className="w-4 h-4" />Add Building</button>
-      {open && <div className="absolute right-0 top-full z-20 mt-2 w-52 rounded-lg border border-white/[0.08] bg-black/60 p-2 shadow-xl">{types.map((type) => <button key={type} onClick={() => { onAdd(type); setOpen(false); }} className="flex w-full items-center gap-2 rounded px-2 py-2 text-left text-xs text-white/80 hover:bg-white/[0.05] hover:text-violet-200"><Building className="w-3.5 h-3.5" />{type}</button>)}</div>}
     </div>
   );
 }

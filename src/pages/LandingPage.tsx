@@ -7,6 +7,7 @@ import {
   KeyRound,
   Leaf,
   Play,
+  Settings,
   Sparkles,
   TrendingUp,
   Zap,
@@ -23,9 +24,11 @@ const capabilities = [
 
 export function LandingPage({
   onLaunch,
+  onCustomize,
   onMethodology,
 }: {
   onLaunch: () => void;
+  onCustomize: () => void;
   onMethodology: () => void;
 }) {
   return (
@@ -110,7 +113,7 @@ export function LandingPage({
               ))}
             </div>
 
-            <div className="grid gap-2.5 sm:grid-cols-[1.2fr_1fr]">
+            <div className="grid gap-2.5">
               <button
                 onClick={onLaunch}
                 className="group flex items-center justify-center gap-2 rounded-xl border border-violet-200/40 bg-white/[0.11] px-4 py-3 text-[13px] font-semibold text-white transition-all duration-300 hover:border-violet-200/70 hover:bg-white/[0.18] hover:shadow-[0_0_24px_rgba(139,92,246,0.22)]"
@@ -120,10 +123,16 @@ export function LandingPage({
                 <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" />
               </button>
               <button
-                onClick={onMethodology}
+                onClick={onCustomize}
                 className="flex items-center justify-center gap-2 rounded-xl border border-white/35 bg-white/[0.035] px-4 py-3 text-[13px] font-medium text-white/75 transition-all duration-300 hover:border-white/60 hover:bg-white/[0.1] hover:text-white"
               >
-                <Zap className="h-3.5 w-3.5 text-pink-100" />
+                <Settings className="h-3.5 w-3.5 text-violet-200" />
+                Customize &amp; launch
+              </button>
+              <button
+                onClick={onMethodology}
+                className="text-[11px] text-white/45 transition-colors hover:text-white/75"
+              >
                 Methodology
               </button>
             </div>

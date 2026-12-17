@@ -28,12 +28,12 @@ export interface WeatherLocation {
 }
 
 export const DEFAULT_LOCATION: WeatherLocation = {
-  name: 'Boston',
-  country: 'United States',
-  admin1: 'Massachusetts',
-  latitude: 42.3601,
-  longitude: -71.0589,
-  timezone: 'America/New_York',
+  name: 'Chennai',
+  country: 'India',
+  admin1: 'Tamil Nadu',
+  latitude: 13.0827,
+  longitude: 80.2707,
+  timezone: 'Asia/Kolkata',
 };
 
 const LOCATION_KEY = 'energyhive.weather-location';
