@@ -17,7 +17,8 @@
 - Training page eval display: one summary block labelled "default cluster over 2 days" (reward, baseline reward, grid cost, baseline cost, energy shared, % changes), not per-building-type tables.
 - Hide solar-utilization and renewable-share metrics wherever eval numbers appear when 0.0 or missing.
 - Show base-rules type (price-aware vs legacy) in version details.
-- Weather Impact page: green "Real data · Open-Meteo" vs amber "Simulated fallback" badge; simulated hours get dashed timeline borders. Cloud slider is framed as a solar "what-if scenario"; temperature follows the real forecast, not the slider.
+- Weather Impact page: green "Real data · Open-Meteo" vs amber "Simulated fallback" badge; simulated hours get dashed timeline borders. Cloud slider framed as solar "what-if scenario"; temperature follows the real forecast, not the slider.
+- Location picker ("Real Weather Location" card) in Settings: type → find → select worldwide; change applies immediately app-wide. Persisted locally in the browser (per-device, not DB). Default location: **Chennai, India** (13.08, 80.27, Asia/Kolkata).
 
 ## Decisions, constraints & rationale
 
@@ -30,7 +31,8 @@
 - v3 base actions: battery kW = tanh(a0)×20 kW (charge+), exportPref/sharePref = sigmoid; off-peak grid-charging uses engine's pre-charge-from-grid path; cloud/irradiance from engine weather code to match training.
 - Off-peak grid price tier: 0.08 off-peak / 0.12 normal / 0.28 peak; shared (export) limit 15 kW; 15-min timestep, 96 steps/day.
 - MPC: real optimization solver, 12-hour horizon, replans every 15 min, falls back to baseline rules if solver not loaded. Verified working.
-- **Weather**: Open-Meteo integration (free, no API key) — 2 days past + 5-day forecast; real cloud cover drives solar via MARL-trained math; real measured sunlight tunes the solar curve; MPC forecasts read the same source. Dedicated weather service module + engine accepts a weather provider via hook. Location picker ("Real Weather Location" card) in Settings, search worldwide, persisted locally (default Boston). Network failure → simulated fallback, clearly labeled. No DB changes needed (saved runs record config). Solar-impact cards use the engine's actual solar curve instead of the old "capacity × 0.85" guess; cloud slider no longer changes temperature.
+- **Weather**: Open-Meteo integration (free, no API key) — 2 days past + 5-day forecast; real cloud cover drives solar via MARL-trained math; real measured sunlight tunes the solar curve; MPC forecasts read the same source. Dedicated weather service module + engine accepts a weather provider via hook. Network failure → simulated fallback, clearly labeled. No DB changes needed (saved runs record config). Solar-impact cards use the engine's actual solar curve instead of the old "capacity × 0.85" guess; cloud slider no longer changes temperature.
+- Location default changed from Boston to Chennai per user request (pending implementation). Location persistence stays browser-local by design.
 - Preview sandbox may block outside network requests (as with Supabase "Failed to fetch") — expected fallback badge in preview only.
 - **Known bug (fix pending)**: 24-hour Baseline vs MARL comparison page creates an internal fresh simulation that doesn't receive the active trained model — its "MARL" numbers come from the built-in heuristic and are auto-saved to the DB. Fix: pass active model to internal simulation copies (same pattern as MPC optimizer); update wording ("MARL heuristic" → trained model); then re-run/re-save a comparison.
 
@@ -40,3 +42,4 @@
 - Future auth/user-scoped data: undecided (currently deliberately shared).
 - Model registry untested for multi-version flows beyond one upload.
 - Open-Meteo integration verified by typecheck/build only; real-data path not yet visually confirmed outside the sandbox.
+- Possible future enhancement (offered, not requested): showing current city on the Weather page with an edit shortcut.
