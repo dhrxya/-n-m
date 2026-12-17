@@ -19,8 +19,8 @@
 - Show base-rules type (price-aware vs legacy) in version details.
 - Weather Impact page: green "Real data · Open-Meteo" vs amber "Simulated fallback" badge; simulated hours get dashed timeline borders. Cloud slider framed as solar "what-if scenario"; temperature follows the real forecast, not the slider.
 - Location picker ("Real Weather Location" card): type → find → select worldwide; applies immediately app-wide. Persisted locally in the browser (per-device, not DB). Default location: **Chennai, India** (13.08, 80.27, Asia/Kolkata).
-- **Setup-first launch flow (built)** — landing page has two paths: "Launch simulation" (immediate, as before) and "Customize & launch" (replaces the Methodology button) which opens a single scrolling configuration screen with everything pre-filled from defaults, never blank. Three sections: 1) Campus (building count slider + full per-building editor), 2) Environment (location picker with real/simulated badge, battery/pricing/variability sliders), 3) Strategy (Baseline/MARL/MPC with trained-model-active indicator). "Start simulation" visible top and bottom; "Back" returns to landing. Edits apply live (same config/weather state); no DB changes.
-- Settings and the setup screen share the same building editor and location picker components so they behave identically. Methodology still reachable via small link on landing card and sidebar.
+- **Landing flow (simplified per user)** — two paths: "Launch simulation" (one-click, defaults) and a **"Config" button** (replaces the earlier "Customize & launch" setup screen and, before that, the Methodology button) that opens the app directly on the Settings page without starting a simulation. Methodology stays reachable as a small text link. The separate scrolling setup/configuration screen built earlier is being removed; its shared building-editor and location-picker components live on inside Settings.
+- Settings and all config surfaces share the same building editor and location picker components so they behave identically.
 
 ## Decisions, constraints & rationale
 
@@ -36,11 +36,12 @@
 - **Weather**: Open-Meteo integration (free, no API key) — 2 days past + 5-day forecast; real cloud cover drives solar via MARL-trained math; real measured sunlight tunes the solar curve; MPC forecasts read the same source. Dedicated weather service module + engine accepts a weather provider via hook. Network failure → simulated fallback, clearly labeled. Saved runs record config, so no DB changes. Solar-impact cards use the engine's actual solar curve; cloud slider doesn't change temperature.
 - Default weather location changed from Boston to Chennai per user request; persistence stays browser-local by design.
 - Preview sandbox may block outside network requests (as with Supabase "Failed to fetch") — expected fallback badge in preview only.
+- **Setup-screen superseded**: the earlier scrolling setup wizard was replaced by the simpler "Config → Settings" approach (user decision: settings already covers everything; avoids duplication).
 - **Known bug (fix pending)**: 24-hour Baseline vs MARL comparison page creates an internal fresh simulation that doesn't receive the active trained model — its "MARL" numbers come from the built-in heuristic and are auto-saved to the DB. Fix: pass active model to internal simulation copies (same pattern as MPC optimizer); update wording ("MARL heuristic" → trained model); then re-run/re-save a comparison.
-- Wizard implementation rationale: configure → verify weather → run mirrors real simulation tools; makes model/location choices deliberate. Implemented as one scrolling page (not a multi-step wizard) with always-visible Start button; pre-filled defaults keep returning users unblocked.
 
 ## Open questions & assumptions
 
+- Does the user want the setup screen fully deleted (recommended) or kept reachable elsewhere — pending their confirmation.
 - Persistence wiring not yet smoke-tested end to end (save/load round-trip proposed next step); schema verified by type-check only.
 - Future auth/user-scoped data: undecided (currently deliberately shared).
 - Model registry untested for multi-version flows beyond one upload.
