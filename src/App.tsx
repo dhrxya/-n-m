@@ -3,7 +3,6 @@ import { Sidebar } from '@/components/Sidebar';
 import { TopBar } from '@/components/TopBar';
 import { ToastContainer, showToast } from '@/components/Toast';
 import { LandingPage } from '@/pages/LandingPage';
-import { SetupScreen } from '@/pages/SetupScreen';
 import { OverviewDashboard } from '@/pages/OverviewDashboard';
 import { LiveSimulation } from '@/pages/LiveSimulation';
 import { BuildingAgents } from '@/pages/BuildingAgents';
@@ -25,7 +24,6 @@ import { Play, CheckCircle } from 'lucide-react';
 
 function App() {
   const [showLanding, setShowLanding] = useState(true);
-  const [showSetup, setShowSetup] = useState(false);
   const [currentPage, setCurrentPage] = useState<PageId>('overview');
   const sim = useSimulation();
 
@@ -35,41 +33,15 @@ function App() {
         <LandingPage
           onLaunch={() => {
             setShowLanding(false);
-            setShowSetup(false);
             sim.start();
           }}
-          onCustomize={() => {
+          onConfig={() => {
             setShowLanding(false);
-            setShowSetup(true);
+            setCurrentPage('settings');
           }}
           onMethodology={() => {
             setShowLanding(false);
             setCurrentPage('methodology');
-          }}
-        />
-        <ToastContainer />
-      </>
-    );
-  }
-
-  if (showSetup) {
-    return (
-      <>
-        <SetupScreen
-          config={sim.config}
-          onUpdateConfig={sim.updateConfig}
-          weatherLocation={sim.weatherLocation}
-          onWeatherLocationChange={sim.setWeatherLocation}
-          weatherIsReal={sim.weatherIsReal}
-          marlModel={sim.marlModel}
-          onBack={() => {
-            setShowSetup(false);
-            setShowLanding(true);
-          }}
-          onLaunch={() => {
-            setShowSetup(false);
-            setCurrentPage('live');
-            sim.start();
           }}
         />
         <ToastContainer />

@@ -24,11 +24,11 @@ const capabilities = [
 
 export function LandingPage({
   onLaunch,
-  onCustomize,
+  onConfig,
   onMethodology,
 }: {
   onLaunch: () => void;
-  onCustomize: () => void;
+  onConfig: () => void;
   onMethodology: () => void;
 }) {
   return (
@@ -123,11 +123,11 @@ export function LandingPage({
                 <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" />
               </button>
               <button
-                onClick={onCustomize}
+                onClick={onConfig}
                 className="flex items-center justify-center gap-2 rounded-xl border border-white/35 bg-white/[0.035] px-4 py-3 text-[13px] font-medium text-white/75 transition-all duration-300 hover:border-white/60 hover:bg-white/[0.1] hover:text-white"
               >
                 <Settings className="h-3.5 w-3.5 text-violet-200" />
-                Customize &amp; launch
+                Config
               </button>
               <button
                 onClick={onMethodology}
