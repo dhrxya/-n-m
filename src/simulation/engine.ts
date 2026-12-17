@@ -23,6 +23,7 @@ import { baselinePolicy, marlPolicy, buildObservation, type PolicyContext } from
 import { type LoadedMarlModel, buildObservationVector, mapModelAction, modelRawAction, finalActionFromRaw } from '@/agents/marlModel';
 import { selectActions, type ClusterState } from '@/agents/marlV5';
 import { solveMPC, type MPCPlan, type MPCSolver } from '@/agents/mpc';
+import { radiationScale } from './realWeather';
 
 export class SimulationEngine {
   config: SimulationConfig;
@@ -38,6 +39,10 @@ export class SimulationEngine {
   // MPC forecasts and the weather page all see the same weather.
   dayCloudCover: number = 0.2;
   cloudOverride: number | null = null;
+  // Real-weather integration: anchor maps sim time to absolute epoch hours so
+  // the engine samples the fetched Open-Meteo series. Null = simulated weather.
+  realAnchorAbsHour: number | null = null;
+  private realWeatherProvider: ((absHour: number) => { cloud: number; radiation: number } | null) | null = null;
 
   // Stable per-engine day seed so weather stays coherent across resets
   private dayCountSeed(): number {
@@ -142,8 +147,25 @@ export class SimulationEngine {
     this.buildings = this.initBuildings(this.config.buildings);
   }
 
+  attachRealWeather(provider: ((absHour: number) => { cloud: number; radiation: number } | null) | null) {
+    this.realWeatherProvider = provider;
+  }
+
+  /** Absolute epoch hour for the simulation's current moment (real-weather series lookup). */
+  currentAbsHour(): number {
+    const anchor = this.realAnchorAbsHour ?? Date.now() / 3600000;
+    return anchor + this.currentHour + (this.dayCount - 1) * 24;
+  }
+
+  private realHourNow(): { cloud: number; radiation: number } | null {
+    return this.realWeatherProvider ? this.realWeatherProvider(this.currentAbsHour()) : null;
+  }
+
   effectiveCloudCover(): number {
-    return this.cloudOverride ?? this.dayCloudCover;
+    if (this.cloudOverride !== null) return this.cloudOverride;
+    const real = this.realHourNow();
+    if (real) return real.cloud;
+    return this.dayCloudCover;
   }
 
   setCloudOverride(value: number | null) {
@@ -199,12 +221,17 @@ export class SimulationEngine {
 
     // 1. Generate solar power for each building, driven by the day's cloud cover
     //    Applies per-building orientation shift and degradation factor.
+    //    With real weather active, measured cloud cover drives the multiplier and
+    //    measured shortwave radiation scales the clear-sky curve.
+    const real = this.realHourNow();
+    const cloudCover = this.cloudOverride ?? (real ? real.cloud : this.dayCloudCover);
+    const radiationFactor = real ? radiationScale(real.radiation) : 1;
     for (const b of this.buildings) {
       const bConfig = this.config.buildings.find((c) => c.id === b.id)!;
       const orientationShift = bConfig.solar?.orientationShift ?? 0;
       const degradation = bConfig.solar?.degradationFactor ?? 1;
       const irradiance = solarIrradianceForBuilding(hour, orientationShift, degradation);
-      const solarMult = solarMultiplierFromCloud(this.effectiveCloudCover());
+      const solarMult = solarMultiplierFromCloud(cloudCover) * radiationFactor;
       b.solarOutput = Math.max(0,
         Math.min(
           bConfig.solarCapacity * irradiance * solarMult,

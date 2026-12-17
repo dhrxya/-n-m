@@ -1,4 +1,4 @@
-import { Settings as SettingsIcon, RotateCcw, Download, FileText, FileJson, Battery, Sun, DollarSign, Zap, Award, History, Trash2, Upload, Plus, Building, ChevronDown, ChevronUp, Calendar, Activity } from 'lucide-react';
+import { Settings as SettingsIcon, RotateCcw, Download, FileText, FileJson, Battery, Sun, DollarSign, Zap, Award, History, Trash2, Upload, Plus, Building, ChevronDown, ChevronUp, Calendar, Activity, MapPin, Search, Loader2 } from 'lucide-react';
 import { useState, useEffect, useMemo, Fragment } from 'react';
 import type { SimulationConfig, BuildingConfig, BuildingType } from '@/types';
 import type { SimulationEngine } from '@/simulation/engine';
@@ -6,6 +6,7 @@ import { BUILDING_DEFAULTS, BUILDING_TYPES, DEFAULT_CONFIG, generateDefaultSched
 import { showToast } from '@/components/Toast';
 import { deleteRun, listComparisons, type SavedRun, type SavedComparison } from '@/lib/persistence';
 import { buildHistoryCSV, buildRunJSON, downloadFile } from '@/lib/export';
+import { geocodeCity, type WeatherLocation } from '@/simulation/realWeather';
 import { DemandCurveEditor } from '@/components/DemandCurveEditor';
 import {
   ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip, CartesianGrid, Legend,
@@ -18,6 +19,9 @@ export function SettingsPanel({
   savedRuns,
   onRefreshSavedRuns,
   onLoadRunConfig,
+  weatherLocation,
+  onWeatherLocationChange,
+  weatherIsReal,
 }: {
   engine: SimulationEngine;
   config: SimulationConfig;
@@ -25,11 +29,17 @@ export function SettingsPanel({
   savedRuns: SavedRun[];
   onRefreshSavedRuns: () => void;
   onLoadRunConfig: (config: SimulationConfig) => void;
+  weatherLocation: WeatherLocation;
+  onWeatherLocationChange: (loc: WeatherLocation) => void;
+  weatherIsReal: boolean;
 }) {
   const [local, setLocal] = useState<SimulationConfig>({ ...config });
   const [comparisons, setComparisons] = useState<SavedComparison[]>([]);
   const [showSaved, setShowSaved] = useState(false);
   const [expandedBuilding, setExpandedBuilding] = useState<string | null>(null);
+  const [locationQuery, setLocationQuery] = useState('');
+  const [locationResults, setLocationResults] = useState<WeatherLocation[]>([]);
+  const [locationSearching, setLocationSearching] = useState(false);
 
   useEffect(() => {
     if (showSaved) listComparisons(20).then(setComparisons);
@@ -45,6 +55,29 @@ export function SettingsPanel({
     }
     setLocal(updated);
     onUpdateConfig(updated);
+  };
+
+  const handleSearchLocation = async () => {
+    const q = locationQuery.trim();
+    if (!q) return;
+    setLocationSearching(true);
+    setLocationResults([]);
+    try {
+      const results = await geocodeCity(q);
+      setLocationResults(results);
+      if (results.length === 0) showToast(`No matches for "${q}"`, 'warning');
+    } catch {
+      showToast('Location search failed. Check your connection.', 'error');
+    } finally {
+      setLocationSearching(false);
+    }
+  };
+
+  const handlePickLocation = (loc: WeatherLocation) => {
+    onWeatherLocationChange(loc);
+    setLocationResults([]);
+    setLocationQuery('');
+    showToast(`Weather location set to ${loc.name}`, 'success');
   };
 
   const resetDefaults = () => {
@@ -292,6 +325,64 @@ export function SettingsPanel({
             </div>
           </div>
         )}
+      </div>
+
+      {/* Weather Location */}
+      <div className="glass-card p-5">
+        <div className="flex items-center gap-2 mb-4">
+          <MapPin className="w-4 h-4 text-emerald-400" />
+          <h3 className="text-sm font-medium text-white/90">Real Weather Location</h3>
+          <span className={`text-xs px-2 py-0.5 rounded-full border ${
+            weatherIsReal
+              ? 'bg-emerald-500/10 border-emerald-400/25 text-emerald-300'
+              : 'bg-amber-500/10 border-amber-400/25 text-amber-300'
+          }`}>
+            {weatherIsReal ? 'Real data · Open-Meteo' : 'Simulated fallback'}
+          </span>
+        </div>
+        <div className="flex items-center justify-between gap-4">
+          <div className="text-sm text-white/80">
+            {weatherLocation.name}
+            {weatherLocation.admin1 ? `, ${weatherLocation.admin1}` : ''}
+            {weatherLocation.country ? <span className="text-white/45"> · {weatherLocation.country}</span> : null}
+          </div>
+          <div className="flex items-center gap-2">
+            <input
+              value={locationQuery}
+              onChange={(e) => setLocationQuery(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') handleSearchLocation(); }}
+              placeholder="Search a city…"
+              className="w-44 bg-white/[0.05] border border-white/[0.1] rounded-lg px-3 py-1.5 text-sm text-white/85 placeholder:text-white/35 focus:outline-none focus:border-violet-400/60"
+            />
+            <button
+              onClick={handleSearchLocation}
+              disabled={locationSearching || !locationQuery.trim()}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-violet-500/15 border border-violet-400/30 text-violet-200 text-sm hover:bg-violet-500/25 transition-all disabled:opacity-40"
+            >
+              {locationSearching ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
+              Find
+            </button>
+          </div>
+        </div>
+        {locationResults.length > 0 && (
+          <div className="mt-3 space-y-1.5">
+            {locationResults.map((loc, i) => (
+              <button
+                key={`${loc.latitude}-${loc.longitude}-${i}`}
+                onClick={() => handlePickLocation(loc)}
+                className="w-full text-left flex items-center gap-2 rounded-lg bg-white/[0.04] border border-white/[0.08] px-3 py-2 text-sm text-white/80 hover:bg-white/[0.07] hover:border-violet-400/30 transition-all"
+              >
+                <MapPin className="w-3.5 h-3.5 text-white/45 shrink-0" />
+                <span>{loc.name}{loc.admin1 ? `, ${loc.admin1}` : ''}</span>
+                {loc.country ? <span className="text-white/45"> · {loc.country}</span> : null}
+              </button>
+            ))}
+          </div>
+        )}
+        <p className="text-xs text-white/45 mt-3">
+          Weather for this location (real cloud cover and temperature from Open-Meteo) drives solar generation,
+          the weather page and MPC forecasts. Falls back to simulated weather when offline.
+        </p>
       </div>
 
       {/* Battery Settings */}

@@ -3,6 +3,7 @@ import { SimulationEngine } from '@/simulation/engine';
 import { loadMPCSolver } from '@/agents/mpc';
 import { DEFAULT_CONFIG } from '@/simulation/config';
 import { cloudCoverAt, getWeatherFromCloudCover } from '@/simulation/weather';
+import { fetchRealWeather, loadWeatherLocation, saveWeatherLocation, lookupRealHour, DEFAULT_LOCATION, type WeatherLocation, type RealWeatherData } from '@/simulation/realWeather';
 import { saveRun, saveComparison, summarizeHistory, listRuns, getActiveMarlModel, publishMarlModel, setActiveMarlModel, listMarlModels, type SavedRun, type MarlModelRow } from '@/lib/persistence';
 import { parseMarlModel, buildObservationVector, mapModelAction, type LoadedMarlModel } from '@/agents/marlModel';
 import type { SimulationConfig, SimulationStep, WeatherState } from '@/types';
@@ -20,6 +21,10 @@ export interface SimulationHook {
   dayCount: number;
   config: SimulationConfig;
   weather: WeatherState;
+  weatherIsReal: boolean;
+  weatherLocation: WeatherLocation;
+  setWeatherLocation: (loc: WeatherLocation) => void;
+  realWeather: RealWeatherData | null;
   cloudOverride: number | null;
   setCloudOverride: (value: number | null) => void;
   marlModel: LoadedMarlModel | null;
@@ -58,6 +63,8 @@ export function useSimulation(): SimulationHook {
   const [cloudOverride, setCloudOverrideState] = useState<number | null>(null);
   const [marlModel, setMarlModel] = useState<LoadedMarlModel | null>(null);
   const [modelVersions, setModelVersions] = useState<MarlModelRow[]>([]);
+  const [weatherLocation, setWeatherLocationState] = useState<WeatherLocation>(loadWeatherLocation);
+  const [realWeather, setRealWeather] = useState<RealWeatherData | null>(null);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const demoTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -160,6 +167,40 @@ export function useSimulation(): SimulationHook {
     setCloudOverrideState(value);
     triggerRender();
   }, [triggerRender]);
+
+  const setWeatherLocation = useCallback((loc: WeatherLocation) => {
+    setWeatherLocationState(loc);
+    saveWeatherLocation(loc);
+    setRealWeather(null);
+  }, []);
+
+  // Fetch real weather (Open-Meteo) for the chosen location; refetch on change.
+  useEffect(() => {
+    let cancelled = false;
+    fetchRealWeather(weatherLocation)
+      .then((data) => {
+        if (!cancelled) setRealWeather(data);
+      })
+      .catch((error: unknown) => {
+        console.error('Real weather fetch failed, using simulated weather:', error);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [weatherLocation]);
+
+  // Feed real cloud cover + radiation into the engine (respects the cloud slider override).
+  useEffect(() => {
+    if (!realWeather) return;
+    engineRef.current.attachRealWeather((absHour) => {
+      const hour = lookupRealHour(realWeather, absHour);
+      return hour ? { cloud: hour.cloud, radiation: hour.radiation } : null;
+    });
+    triggerRender();
+    return () => {
+      engineRef.current.attachRealWeather(null);
+    };
+  }, [realWeather, triggerRender]);
 
   const refreshSavedRuns = useCallback(() => {
     listRuns(30).then(setSavedRuns);
@@ -295,14 +336,30 @@ export function useSimulation(): SimulationHook {
 
   const config = engineRef.current.config;
 
-  // Derive weather from the engine's actual day cloud cover so the UI shows
-  // exactly the weather the simulation is using
+  // Derive weather from the engine's actual cloud cover so the UI shows
+  // exactly the weather the simulation is using. Real (Open-Meteo) data takes
+  // priority for temperature and condition; the label notes the source.
+  const weatherIsReal = useMemo(() => {
+    if (!realWeather || cloudOverride !== null) return false;
+    return lookupRealHour(realWeather, engineRef.current.currentAbsHour()) !== null;
+  }, [realWeather, cloudOverride, currentStep]);
+
   const weather = useMemo<WeatherState>(() => {
     const hour = engineRef.current.currentHour;
     const cloudCover = engineRef.current.effectiveCloudCover();
     void currentStep; // refresh on step changes
-    return getWeatherFromCloudCover(cloudCover, hour);
-  }, [currentStep, cloudOverride]);
+    const base = getWeatherFromCloudCover(cloudCover, hour);
+    if (!weatherIsReal || !realWeather) return base;
+    const realHour = lookupRealHour(realWeather, engineRef.current.currentAbsHour());
+    if (!realHour) return base;
+    return {
+      condition: realHour.condition,
+      cloudCover,
+      temperature: realHour.temperature,
+      solarImpact: base.solarImpact,
+      label: realHour.label,
+    };
+  }, [currentStep, cloudOverride, weatherIsReal, realWeather]);
 
   return useMemo(() => ({
     engine: engineRef.current,
@@ -315,6 +372,10 @@ export function useSimulation(): SimulationHook {
     dayCount,
     config,
     weather,
+    weatherIsReal,
+    weatherLocation: weatherLocation ?? DEFAULT_LOCATION,
+    setWeatherLocation,
+    realWeather,
     cloudOverride,
     setCloudOverride,
     marlModel,
@@ -335,5 +396,5 @@ export function useSimulation(): SimulationHook {
     exportCSV,
     savedRuns,
     refreshSavedRuns,
-  }), [currentStep, isRunning, speed, mode, mpcReady, simTime, dayCount, config, weather, cloudOverride, setCloudOverride, marlModel, modelVersions, refreshMarlModel, uploadMarlModel, activateMarlModel, start, pause, reset, setSpeed, setMode, updateConfig, stepOnce, runDemo, isDemoRunning, demoComplete, exportCSV, savedRuns, refreshSavedRuns]);
+  }), [currentStep, isRunning, speed, mode, mpcReady, simTime, dayCount, config, weather, weatherIsReal, weatherLocation, setWeatherLocation, realWeather, cloudOverride, setCloudOverride, marlModel, modelVersions, refreshMarlModel, uploadMarlModel, activateMarlModel, start, pause, reset, setSpeed, setMode, updateConfig, stepOnce, runDemo, isDemoRunning, demoComplete, exportCSV, savedRuns, refreshSavedRuns]);
 }

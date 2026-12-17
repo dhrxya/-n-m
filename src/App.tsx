@@ -189,6 +189,9 @@ function App() {
             <WeatherImpact
               engine={sim.engine}
               weather={sim.weather}
+              weatherIsReal={sim.weatherIsReal}
+              weatherLocationName={sim.weatherLocation.name}
+              realWeather={sim.realWeather}
               cloudOverride={sim.cloudOverride}
               onCloudOverrideChange={sim.setCloudOverride}
             />
@@ -204,6 +207,9 @@ function App() {
               savedRuns={sim.savedRuns}
               onRefreshSavedRuns={sim.refreshSavedRuns}
               onLoadRunConfig={sim.updateConfig}
+              weatherLocation={sim.weatherLocation}
+              onWeatherLocationChange={sim.setWeatherLocation}
+              weatherIsReal={sim.weatherIsReal}
             />
           )}
         </main>
