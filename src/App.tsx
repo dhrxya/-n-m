@@ -9,7 +9,6 @@ import { BuildingAgents } from '@/pages/BuildingAgents';
 import { EnergyFlowPage } from '@/pages/EnergyFlowPage';
 import { MARLTraining as MPCOptimizer } from '@/pages/MARLTraining';import { BaselineVsMARL } from '@/pages/BaselineVsMARL';
 import { Analytics } from '@/pages/Analytics';
-import { Methodology } from '@/pages/Methodology';
 import { SettingsPanel } from '@/pages/SettingsPanel';
 import { Forecasting } from '@/pages/Forecasting';
 import { WhatIfLab } from '@/pages/WhatIfLab';
@@ -39,10 +38,6 @@ function App() {
             setShowLanding(false);
             setCurrentPage('settings');
           }}
-          onMethodology={() => {
-            setShowLanding(false);
-            setCurrentPage('methodology');
-          }}
         />
         <ToastContainer />
       </>
@@ -64,7 +59,6 @@ function App() {
     whatif: 'What-If Scenario Lab',
     marketplace: 'Energy Marketplace',
     leaderboard: 'Agent Leaderboard',
-    methodology: 'Methodology',
     settings: 'Settings',
   };
 
@@ -199,9 +193,6 @@ function App() {
               cloudOverride={sim.cloudOverride}
               onCloudOverrideChange={sim.setCloudOverride}
             />
-          )}
-          {currentPage === 'methodology' && (
-            <Methodology />
           )}
           {currentPage === 'settings' && (
             <SettingsPanel

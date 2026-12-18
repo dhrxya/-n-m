@@ -4,13 +4,12 @@ import {
   Brain,
   Check,
   FlaskConical,
-  KeyRound,
   Leaf,
   Play,
   Settings,
   Sparkles,
+  Sun,
   TrendingUp,
-  Zap,
 } from 'lucide-react';
 import { GrainGradient } from '@paper-design/shaders-react';
 
@@ -25,11 +24,9 @@ const capabilities = [
 export function LandingPage({
   onLaunch,
   onConfig,
-  onMethodology,
 }: {
   onLaunch: () => void;
   onConfig: () => void;
-  onMethodology: () => void;
 }) {
   return (
     <main className="relative min-h-screen overflow-hidden bg-black text-white">
@@ -71,7 +68,7 @@ export function LandingPage({
             <div className="relative z-10 px-5 py-6 sm:px-7 sm:py-7">
             <div className="mb-6 flex justify-center">
               <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/20 bg-white/[0.08] shadow-[0_0_24px_rgba(139,92,246,0.25)]">
-                <KeyRound className="h-5 w-5 text-white" strokeWidth={1.8} />
+                <Sun className="h-5 w-5 text-white" strokeWidth={1.8} />
               </div>
             </div>
 
@@ -128,12 +125,6 @@ export function LandingPage({
               >
                 <Settings className="h-3.5 w-3.5 text-violet-200" />
                 Config
-              </button>
-              <button
-                onClick={onMethodology}
-                className="text-[11px] text-white/45 transition-colors hover:text-white/75"
-              >
-                Methodology
               </button>
             </div>
 

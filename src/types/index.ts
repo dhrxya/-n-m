@@ -392,7 +392,6 @@ export type PageId =
   | 'whatif'
   | 'marketplace'
   | 'leaderboard'
-  | 'methodology'
   | 'settings';
 
 export type PageGroup = 'intelligence' | 'energy' | 'optimization' | 'prediction' | 'command';

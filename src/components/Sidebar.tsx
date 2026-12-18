@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, Activity, Bot, Workflow, Brain, GitCompare, BarChart3,
-  BookOpen, Settings, Sun, CloudRain, TrendingUp, Leaf, AlertTriangle,
+  Settings, Sun, CloudRain, TrendingUp, Leaf, AlertTriangle,
   FlaskConical, Trophy, Zap, ArrowLeftRight,
 } from 'lucide-react';
 import type { PageId, PageGroup } from '@/types';
@@ -61,7 +61,6 @@ const NAV_GROUPS: NavGroup[] = [
     id: 'energy',
     label: 'System',
     items: [
-      { id: 'methodology', label: 'Methodology', icon: BookOpen, group: 'energy' },
       { id: 'settings', label: 'Settings', icon: Settings, group: 'energy' },
     ],
   },
