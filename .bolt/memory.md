@@ -5,7 +5,7 @@
 - Energy simulation web app comparing control strategies on a microgrid/building cluster: **Baseline** (rule-based champion) vs **MARL** (multi-agent RL) vs **MPC**.
 - Users save simulation runs (settings, results, hourly data), save comparisons, and manage a registry of trained MARL model versions (one active).
 - No authentication: data shared by design (RLS open policies). Keep references to secure storage/config; never store credentials in memory.
-- New surface: **in-app research paper page** — formal, journal-quality article comparing the three strategies, with interactive figures driven by real simulation data. User explicitly wants no mention of AI tooling or how the app was built anywhere in the paper.
+- **Research paper deliverable pivoted**: user wants a standalone, publishable research paper (PDF + Word files), NOT an in-app page/component. Website pages/nav unchanged. Deliverables: a self-contained PDF-ready HTML doc (print-to-PDF, serif typography, page numbers, page breaks) and an editable `.docx`-compatible Word file.
 
 ## Brand personality & voice
 
@@ -18,10 +18,10 @@
 - Training page eval: single summary block ("default cluster over 2 days"); hide solar-utilization/renewable-share metrics when 0.0/missing; show base-rules type in version details.
 - Weather Impact: green "Real data · Open-Meteo" vs amber "Simulated fallback" badges; dashed borders for simulated hours; cloud slider is a solar what-if only (temperature follows real forecast).
 - Location picker applies app-wide, persisted browser-local (default Chennai, India; 13.08, 80.27, Asia/Kolkata).
-- Landing flow: "Launch simulation" (one-click) and **"Config"** (opens Settings without simulating). Methodology page fully removed (routes, sidebar, landing button).
-- Settings content centered, using more workspace width; shared building editor + location picker components across config surfaces.
-- **Research paper page design**: serif body, generous margins, numbered sections, journal-style figure captions, sidebar entry under System; print-friendly layout for PDF export; polite prompt to run a simulation if none exists.
-- **Paper figures** (all from real run data): 24-h dispatch (solar vs demand), cumulative cost curves (3 strategies), grid import by price tier (bars), battery SOC curve, KPI summary cards (% cost reduction, peak reduction, shared energy); interactive tooltips; literature-sourced figures attributed separately.
+- Landing flow: "Launch simulation" (one-click) and "Config" (opens Settings without simulating). Methodology page fully removed (routes, sidebar, landing button).
+- Settings content centered; shared building editor + location picker components across config surfaces.
+- **Paper (standalone file) design**: journal-quality layout — title/abstract/keywords, numbered sections, serif body, generous margins, numbered figure captions, tables, page numbers, print-friendly page breaks; no mention of app/tooling/AI anywhere; polite framing as pure research study.
+- **Paper figures** (static, print-quality vector, from real run data): 24-h dispatch (solar vs demand), cumulative cost curves (3 strategies), grid import by price tier (bars), battery SOC curve, KPI summary (cost reduction, peak reduction, shared energy). Literature-sourced figures attributed separately.
 
 ## Decisions, constraints & rationale
 
@@ -34,7 +34,8 @@
 - MPC: real solver, 12-h horizon, 15-min replanning, falls back to baseline if unloaded.
 - Weather: Open-Meteo (no API key), 2 days past + 5-day forecast; real cloud drives solar via MARL-trained math; provider hook in engine; fallback clearly labeled; saved runs need no schema change.
 - Preview sandbox may block external network ("Failed to fetch") — expected fallback in preview only.
-- Paper writing constraints: all numbers from live/saved sim, timestamped with weather source label; nothing fabricated; real academic references (MPC/MARL/BEM literature); limitations + future work section.
+- **Paper writing constraints**: numbers extracted by running the real engine headlessly (like existing verification script); timestamped with weather source label; nothing fabricated; real academic references (MPC/MARL/BEM literature); limitations + future work section; experimental-setup section documents location, weather source, tariffs, timestep.
+- Prior in-app paper-page plan superseded by standalone-file deliverable.
 
 ## Open questions & assumptions
 
@@ -43,4 +44,5 @@
 - Model registry untested beyond one upload; Open-Meteo real-data path not visually confirmed outside sandbox.
 - Sun logo styling details unconfirmed.
 - **Known bug (fix pending)**: 24-h Baseline vs MARL comparison spawns internal simulation lacking the active model ("MARL" numbers come from heuristic, auto-saved). Fix: pass active model to internal sims; update wording; re-run comparison.
-- Paper page planned/being implemented; figure rendering from real data and typecheck/build verification still to confirm after build.
+- **Paper, awaiting user input**: author name(s) + affiliation for title block; target venue/style (generic journal vs IEEE/Elsevier).
+- Headless sim run + figure generation + PDF/Word download flow still to be built and verified.
